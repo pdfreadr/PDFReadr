@@ -1,0 +1,11 @@
+name: path_provider
+description: Minimal Windows-safe path_provider replacement for this workspace.
+version: 2.1.5
+publish_to: none
+
+environment:
+  sdk: ^3.11.0
+
+dependencies:
+  path: ^1.9.1
+

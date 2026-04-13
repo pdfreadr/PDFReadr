@@ -1,0 +1,118 @@
+name: Windows Portable Build
+
+on:
+  push:
+    branches:
+      - main
+      - master
+      - pdf-reader-only
+    paths:
+      - '.github/workflows/windows-portable-build.yml'
+      - 'lib/**'
+      - 'windows/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+  pull_request:
+    branches:
+      - main
+      - master
+      - pdf-reader-only
+    paths:
+      - '.github/workflows/windows-portable-build.yml'
+      - 'lib/**'
+      - 'windows/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+  workflow_dispatch:
+
+concurrency:
+  group: windows-build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-windows-portable:
+    name: Build Windows ZIP
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    env:
+      FLUTTER_VERSION: 3.41.6
+      BUILD_NAME: pdfreadr
+      PUB_CACHE: ${{ github.workspace }}\.pub-cache
+      WINDOWS_SIGNING_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_SIGNING_CERTIFICATE_BASE64 }}
+      WINDOWS_SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_SIGNING_CERTIFICATE_PASSWORD }}
+      WINDOWS_SIGNING_TIMESTAMP_URL: ${{ vars.WINDOWS_SIGNING_TIMESTAMP_URL }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        id: flutter-action
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+          cache-key: flutter-sdk-${{ runner.os }}-${{ env.FLUTTER_VERSION }}
+          pub-cache-key: flutter-pub-${{ runner.os }}-${{ env.FLUTTER_VERSION }}-${{ hashFiles('pubspec.lock') }}
+
+      - name: Enable Windows desktop
+        run: flutter config --enable-windows-desktop
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Prepare optional code signing certificate
+        if: ${{ env.WINDOWS_SIGNING_CERTIFICATE_BASE64 != '' && env.WINDOWS_SIGNING_CERTIFICATE_PASSWORD != '' }}
+        shell: pwsh
+        run: |
+          $certificatePath = Join-Path $env:RUNNER_TEMP 'pdfreadr-signing-cert.pfx'
+          [System.IO.File]::WriteAllBytes(
+            $certificatePath,
+            [System.Convert]::FromBase64String($env:WINDOWS_SIGNING_CERTIFICATE_BASE64)
+          )
+          "SIGNING_CERTIFICATE_PATH=$certificatePath" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "SIGNING_CERTIFICATE_PASSWORD=$env:WINDOWS_SIGNING_CERTIFICATE_PASSWORD" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+          if (-not [string]::IsNullOrWhiteSpace($env:WINDOWS_SIGNING_TIMESTAMP_URL)) {
+            "SIGNING_TIMESTAMP_URL=$env:WINDOWS_SIGNING_TIMESTAMP_URL" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          } else {
+            "SIGNING_TIMESTAMP_URL=http://timestamp.digicert.com" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          }
+
+      - name: Build Windows release
+        id: build_release
+        shell: pwsh
+        run: .\scripts\build-windows-release.ps1 -OutputDir build/portable-artifacts -SkipInstaller
+        env:
+          SIGNING_CERTIFICATE_PATH: ${{ env.SIGNING_CERTIFICATE_PATH }}
+          SIGNING_CERTIFICATE_PASSWORD: ${{ env.SIGNING_CERTIFICATE_PASSWORD }}
+          SIGNING_TIMESTAMP_URL: ${{ env.SIGNING_TIMESTAMP_URL }}
+
+      - name: Set artifact name
+        shell: pwsh
+        run: |
+          $version = "${{ steps.build_release.outputs.build_version }}"
+          $shortSha = "${{ github.sha }}".Substring(0, 7)
+          $artifactName = "${{ env.BUILD_NAME }}-windows-x64-$version-$shortSha"
+          "ARTIFACT_NAME=$artifactName" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Upload portable ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ARTIFACT_NAME }}
+          path: ${{ steps.build_release.outputs.zip_path }}
+          if-no-files-found: error
+          compression-level: 0
+
+      - name: Remove code signing certificate
+        if: always()
+        shell: pwsh
+        run: |
+          if (-not [string]::IsNullOrWhiteSpace($env:SIGNING_CERTIFICATE_PATH) -and (Test-Path -LiteralPath $env:SIGNING_CERTIFICATE_PATH)) {
+            Remove-Item -LiteralPath $env:SIGNING_CERTIFICATE_PATH -Force
+          }

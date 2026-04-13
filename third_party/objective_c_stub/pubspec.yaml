@@ -1,0 +1,8 @@
+name: objective_c
+description: Stub package used for Windows-only builds in this workspace.
+version: 9.3.0
+publish_to: none
+
+environment:
+  sdk: ^3.11.0
+
