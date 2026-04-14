@@ -71,6 +71,7 @@ class PdfViewerParams {
     this.onKey,
     this.keyHandlerParams = const PdfViewerKeyHandlerParams(),
     this.behaviorControlParams = const PdfViewerBehaviorControlParams(),
+    this.progressivePageLoadEnabled = true,
     this.forceReload = false,
     this.scrollPhysics,
     this.scrollPhysicsScale,
@@ -541,6 +542,14 @@ class PdfViewerParams {
   /// Parameters to control viewer behaviors.
   final PdfViewerBehaviorControlParams behaviorControlParams;
 
+  /// Whether the viewer should progressively load page metadata across the
+  /// whole document after open.
+  ///
+  /// Disabling this keeps startup CPU work focused on the pages the user can
+  /// actually see instead of sweeping the rest of the document in the
+  /// background.
+  final bool progressivePageLoadEnabled;
+
   /// Force reload the viewer.
   ///
   /// Normally whether to reload the viewer is determined by the changes of the parameters but
@@ -612,6 +621,7 @@ class PdfViewerParams {
         other.scrollByArrowKey != scrollByArrowKey ||
         other.horizontalCacheExtent != horizontalCacheExtent ||
         other.verticalCacheExtent != verticalCacheExtent ||
+        other.progressivePageLoadEnabled != progressivePageLoadEnabled ||
         other.linkHandlerParams != linkHandlerParams ||
         other.scrollPhysics != scrollPhysics;
   }
@@ -674,6 +684,7 @@ class PdfViewerParams {
         other.onKey == onKey &&
         other.keyHandlerParams == keyHandlerParams &&
         other.behaviorControlParams == behaviorControlParams &&
+        other.progressivePageLoadEnabled == progressivePageLoadEnabled &&
         other.forceReload == forceReload &&
         other.scrollPhysics == scrollPhysics;
   }
@@ -734,6 +745,7 @@ class PdfViewerParams {
         onKey.hashCode ^
         keyHandlerParams.hashCode ^
         behaviorControlParams.hashCode ^
+        progressivePageLoadEnabled.hashCode ^
         forceReload.hashCode ^
         scrollPhysics.hashCode;
   }

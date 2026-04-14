@@ -247,7 +247,36 @@ class ReaderCommands {
     }
 
     final preferredActivePath = settings.loadSavedActiveSessionPath();
-    return openPaths(pendingPaths, preferredActivePath: preferredActivePath);
+    final prioritizedPaths = <String>[
+      if (preferredActivePath != null &&
+          pendingPaths.any(
+            (path) => path.toLowerCase() == preferredActivePath.toLowerCase(),
+          ))
+        preferredActivePath,
+      ...pendingPaths.where(
+        (path) =>
+            preferredActivePath == null ||
+            path.toLowerCase() != preferredActivePath.toLowerCase(),
+      ),
+    ];
+    final result = await ref
+        .read(documentOpeningServiceProvider)
+        .resolveFiles(prioritizedPaths);
+    var shouldActivateFirst = true;
+    for (final document in result.openedDocuments) {
+      if (shouldActivateFirst) {
+        await ref.read(readerControllerProvider.notifier).openDocument(document);
+        shouldActivateFirst = false;
+      } else {
+        await ref
+            .read(readerControllerProvider.notifier)
+            .restoreDocumentTab(document);
+      }
+    }
+    if (result.openedDocuments.isNotEmpty) {
+      ref.invalidate(commandPaletteDocumentsProvider);
+    }
+    return ReaderOpenCommandResult(result: result, rejectedPaths: []);
   }
 
   Future<List<DocumentItem>> loadQuickOpenDocuments() async {

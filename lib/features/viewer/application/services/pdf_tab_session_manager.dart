@@ -34,15 +34,6 @@ class PdfTabSessionManager {
     for (final tabId in toRemove) {
       _sessionsByTabId.remove(tabId)?.dispose();
     }
-
-    for (final tab in workspace.sessions) {
-      if (!tab.readerState.isPdf ||
-          tab.readerState.document == null ||
-          !tab.readerState.hasHydratedContent) {
-        continue;
-      }
-      _ensureSession(tab);
-    }
   }
 
   PdfViewerSession? ensureSessionForTab(DocumentTabSession tab) {

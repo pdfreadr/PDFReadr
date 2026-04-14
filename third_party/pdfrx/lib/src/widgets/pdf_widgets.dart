@@ -44,6 +44,7 @@ class PdfDocumentViewBuilder extends StatefulWidget {
     required this.builder,
     this.loadingBuilder,
     this.errorBuilder,
+    this.progressivePageLoadEnabled = true,
     super.key,
   });
 
@@ -64,6 +65,7 @@ class PdfDocumentViewBuilder extends StatefulWidget {
     required this.builder,
     this.loadingBuilder,
     this.errorBuilder,
+    this.progressivePageLoadEnabled = true,
     super.key,
     PdfPasswordProvider? passwordProvider,
     bool firstAttemptByEmptyPassword = true,
@@ -94,6 +96,7 @@ class PdfDocumentViewBuilder extends StatefulWidget {
     required this.builder,
     this.loadingBuilder,
     this.errorBuilder,
+    this.progressivePageLoadEnabled = true,
     super.key,
     PdfPasswordProvider? passwordProvider,
     bool firstAttemptByEmptyPassword = true,
@@ -124,6 +127,7 @@ class PdfDocumentViewBuilder extends StatefulWidget {
     required this.builder,
     this.loadingBuilder,
     this.errorBuilder,
+    this.progressivePageLoadEnabled = true,
     super.key,
     PdfPasswordProvider? passwordProvider,
     bool firstAttemptByEmptyPassword = true,
@@ -154,6 +158,9 @@ class PdfDocumentViewBuilder extends StatefulWidget {
 
   /// The builder that builds the error widget on error.
   final PdfDocumentViewBuilderErrorBuilder? errorBuilder;
+
+  /// Whether to progressively load pages across the document after open.
+  final bool progressivePageLoadEnabled;
 
   @override
   State<PdfDocumentViewBuilder> createState() => _PdfDocumentViewBuilderState();
@@ -208,7 +215,9 @@ class _PdfDocumentViewBuilderState extends State<PdfDocumentViewBuilder> {
           setState(() {});
         }
       });
-      document?.loadPagesProgressively();
+      if (widget.progressivePageLoadEnabled) {
+        document?.loadPagesProgressively();
+      }
       if (mounted) setState(() {});
     }
   }

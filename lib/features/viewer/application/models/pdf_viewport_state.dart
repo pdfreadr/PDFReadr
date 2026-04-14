@@ -53,4 +53,33 @@ class PdfViewportState {
       error: clearError ? null : error ?? this.error,
     );
   }
+
+  @override
+  bool operator ==(Object other) {
+    return other is PdfViewportState &&
+        other.pageNumber == pageNumber &&
+        other.pageCount == pageCount &&
+        other.zoomLevel == zoomLevel &&
+        other.fitMode == fitMode &&
+        other.isReady == isReady &&
+        other.hasVerticalScrollbar == hasVerticalScrollbar &&
+        other.hasHorizontalScrollbar == hasHorizontalScrollbar &&
+        other.canCopySelection == canCopySelection &&
+        other.hasSelectedText == hasSelectedText &&
+        other.error == error;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    pageNumber,
+    pageCount,
+    zoomLevel,
+    fitMode,
+    isReady,
+    hasVerticalScrollbar,
+    hasHorizontalScrollbar,
+    canCopySelection,
+    hasSelectedText,
+    error,
+  );
 }

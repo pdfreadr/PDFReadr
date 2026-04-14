@@ -367,6 +367,9 @@ class _PdfViewerState extends State<PdfViewer>
   }
 
   Future<void> _loadDelayed() async {
+    if (!widget.params.progressivePageLoadEnabled) {
+      return;
+    }
     // To make the page image loading more smooth, delay the loading of pages
     await Future.delayed(widget.params.behaviorControlParams.trailingPageLoadingDelay);
 
@@ -1243,6 +1246,28 @@ class _PdfViewerState extends State<PdfViewer>
     );
   }
 
+  List<int> _candidatePageIndexesForRect(Rect targetRect) {
+    final layout = _layout;
+    if (layout == null || layout.pageLayouts.isEmpty) {
+      return const <int>[];
+    }
+    final pageLayouts = layout.pageLayouts;
+    var start = 0;
+    while (start < pageLayouts.length && pageLayouts[start].bottom < targetRect.top) {
+      start += 1;
+    }
+    var end = pageLayouts.length - 1;
+    while (end >= start && pageLayouts[end].top > targetRect.bottom) {
+      end -= 1;
+    }
+    if (start > end) {
+      return const <int>[];
+    }
+    return <int>[
+      for (var index = start; index <= end; index++) index,
+    ];
+  }
+
   Rect? _documentToRenderBox(Rect rect, RenderBox renderBox) {
     final tl = _documentToGlobal(rect.topLeft);
     if (tl == null) return null;
@@ -1279,8 +1304,24 @@ class _PdfViewerState extends State<PdfViewer>
     final unusedPageList = <int>[];
     final dropShadowPaint = widget.params.pageDropShadow?.toPaint()?..style = PaintingStyle.fill;
     cacheTargetRect ??= targetRect;
+    final candidateIndexes = _candidatePageIndexesForRect(cacheTargetRect);
+    final retainedPageNumbers = <int>{
+      for (final index in candidateIndexes) index + 1,
+    };
+    final cachedPageNumbers = <int>{
+      ...cache.pageImages.keys,
+      ...cache.pageImagesPartial.keys,
+      ...cache.cancellationTokens.keys,
+    };
+    for (final pageNumber in cachedPageNumbers) {
+      if (retainedPageNumbers.contains(pageNumber)) {
+        continue;
+      }
+      cache.cancelPendingRenderings(pageNumber);
+      unusedPageList.add(pageNumber);
+    }
 
-    for (var i = 0; i < _document!.pages.length; i++) {
+    for (final i in candidateIndexes) {
       final rect = _layout!.pageLayouts[i];
       final intersection = rect.intersect(cacheTargetRect);
       if (intersection.isEmpty) {
@@ -1344,7 +1385,12 @@ class _PdfViewerState extends State<PdfViewer>
 
       if (enableLowResolutionPagePreview &&
           (previewImage == null || previewImage.isDirty || previewImage.scale != previewScaleLimit)) {
-        _requestPagePreviewImageCached(cache, page, previewScaleLimit);
+        _requestPagePreviewImageCached(
+          cache,
+          page,
+          previewScaleLimit,
+          immediate: !rect.intersect(targetRect).isEmpty,
+        );
       }
 
       final pageScale = scale * max(rect.width / page.width, rect.height / page.height);
@@ -1358,18 +1404,15 @@ class _PdfViewerState extends State<PdfViewer>
 
       final selectionColor =
           Theme.of(context).textSelectionTheme.selectionColor ?? DefaultSelectionStyle.of(context).selectionColor!;
-      final text = _getCachedTextOrDelayLoadText(page.pageNumber);
-      if (text != null) {
-        final selectionInPage = _loadTextSelectionForPageNumber(page.pageNumber);
-        if (selectionInPage != null) {
-          for (final r in selectionInPage.enumerateFragmentBoundingRects()) {
-            canvas.drawRect(
-              r.bounds.toRectInDocument(page: page, pageRect: rect),
-              Paint()
-                ..color = selectionColor
-                ..style = PaintingStyle.fill,
-            );
-          }
+      final selectionInPage = _loadTextSelectionForPageNumber(page.pageNumber);
+      if (selectionInPage != null) {
+        for (final r in selectionInPage.enumerateFragmentBoundingRects()) {
+          canvas.drawRect(
+            r.bounds.toRectInDocument(page: page, pageRect: rect),
+            Paint()
+              ..color = selectionColor
+              ..style = PaintingStyle.fill,
+          );
         }
       }
 
@@ -1472,13 +1515,19 @@ class _PdfViewerState extends State<PdfViewer>
 
   void _invalidate() => _updateStream.add(_txController.value);
 
-  Future<void> _requestPagePreviewImageCached(_PdfPageImageCache cache, PdfPage page, double scale) async {
+  Future<void> _requestPagePreviewImageCached(
+    _PdfPageImageCache cache,
+    PdfPage page,
+    double scale, {
+    required bool immediate,
+  }) async {
     final width = page.width * scale;
     final height = page.height * scale;
     if (width < 1 || height < 1) return;
 
-    // if this is the first time to render the page, render it immediately
-    if (!cache.pageImages.containsKey(page.pageNumber)) {
+    // Keep the immediate path for visible pages only; offscreen cache-band pages
+    // should wait briefly so fast scrolling does not rasterize every crossed page.
+    if (immediate && !cache.pageImages.containsKey(page.pageNumber)) {
       _cachePagePreviewImage(cache, page, width, height, scale);
       return;
     }
@@ -3350,17 +3399,21 @@ class _PdfPageImageCache {
   }
 
   void cancelPendingRenderings(int pageNumber) {
+    pageImageRenderingTimers.remove(pageNumber)?.cancel();
+    pageImagePartialRenderingRequests.remove(pageNumber)?.cancel();
     final tokens = cancellationTokens[pageNumber];
     if (tokens != null) {
       for (final token in tokens) {
         token.cancel();
       }
       tokens.clear();
+      cancellationTokens.remove(pageNumber);
     }
   }
 
   void cancelAllPendingRenderings() {
-    for (final pageNumber in cancellationTokens.keys) {
+    final pageNumbers = cancellationTokens.keys.toList(growable: false);
+    for (final pageNumber in pageNumbers) {
       cancelPendingRenderings(pageNumber);
     }
     cancellationTokens.clear();

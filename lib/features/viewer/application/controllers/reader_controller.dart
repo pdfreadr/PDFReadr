@@ -83,7 +83,7 @@ class ReaderController extends StateNotifier<ReaderWorkspaceState> {
       document,
       makeActive: makeActive,
       hydrateImmediately: makeActive,
-      warmInBackground: !makeActive,
+      warmInBackground: false,
     );
   }
 
@@ -484,6 +484,16 @@ class ReaderController extends StateNotifier<ReaderWorkspaceState> {
       pdfHasSelectedText:
           hasSelectedText ?? session.readerState.pdfHasSelectedText,
     );
+    if (nextState.pdfPageNumber == session.readerState.pdfPageNumber &&
+        nextState.pdfPageCount == session.readerState.pdfPageCount &&
+        nextState.pdfZoomLevel == session.readerState.pdfZoomLevel &&
+        nextState.pdfFitMode == session.readerState.pdfFitMode &&
+        nextState.pdfCanCopySelection ==
+            session.readerState.pdfCanCopySelection &&
+        nextState.pdfHasSelectedText ==
+            session.readerState.pdfHasSelectedText) {
+      return;
+    }
     _updateSession(session.id, nextState);
 
     if (!persist) {

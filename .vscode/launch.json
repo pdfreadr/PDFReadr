@@ -1,0 +1,77 @@
+{
+    // Use IntelliSense to learn about possible attributes.
+    // Hover to view descriptions of existing attributes.
+    // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "PDFReadr",
+            "request": "launch",
+            "type": "dart"
+        },
+        {
+            "name": "PDFReadr (profile mode)",
+            "request": "launch",
+            "type": "dart",
+            "flutterMode": "profile"
+        },
+        {
+            "name": "PDFReadr (release mode)",
+            "request": "launch",
+            "type": "dart",
+            "flutterMode": "release"
+        },
+        {
+            "name": "objective_c_stub",
+            "cwd": "third_party\\objective_c_stub",
+            "request": "launch",
+            "type": "dart"
+        },
+        {
+            "name": "path_provider_stub",
+            "cwd": "third_party\\path_provider_stub",
+            "request": "launch",
+            "type": "dart"
+        },
+        {
+            "name": "pdfium_flutter",
+            "cwd": "third_party\\pdfium_flutter",
+            "request": "launch",
+            "type": "dart"
+        },
+        {
+            "name": "pdfium_flutter (profile mode)",
+            "cwd": "third_party\\pdfium_flutter",
+            "request": "launch",
+            "type": "dart",
+            "flutterMode": "profile"
+        },
+        {
+            "name": "pdfium_flutter (release mode)",
+            "cwd": "third_party\\pdfium_flutter",
+            "request": "launch",
+            "type": "dart",
+            "flutterMode": "release"
+        },
+        {
+            "name": "pdfrx",
+            "cwd": "third_party\\pdfrx",
+            "request": "launch",
+            "type": "dart"
+        },
+        {
+            "name": "pdfrx (profile mode)",
+            "cwd": "third_party\\pdfrx",
+            "request": "launch",
+            "type": "dart",
+            "flutterMode": "profile"
+        },
+        {
+            "name": "pdfrx (release mode)",
+            "cwd": "third_party\\pdfrx",
+            "request": "launch",
+            "type": "dart",
+            "flutterMode": "release"
+        }
+    ]
+}

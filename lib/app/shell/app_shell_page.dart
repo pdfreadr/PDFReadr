@@ -599,7 +599,6 @@ class _AppShellPageState extends ConsumerState<AppShellPage>
 
   Future<void> _restoreBackgroundTabs(List<String> paths) async {
     final diagnostics = ref.read(startupDiagnosticsProvider);
-    final sessionManager = ref.read(pdfTabSessionManagerProvider);
     await diagnostics.measureAsync(
       'background-session-restore',
       label: 'Restore background tabs',
@@ -617,19 +616,6 @@ class _AppShellPageState extends ConsumerState<AppShellPage>
           await ref
               .read(readerControllerProvider.notifier)
               .restoreDocumentTab(document, makeActive: shouldActivateFirst);
-          final workspace = ref.read(readerControllerProvider);
-          sessionManager.syncWorkspace(workspace);
-          final restoredTab = workspace.sessions
-              .where((session) => session.filePath == document.filePath)
-              .lastOrNull;
-          final pdfSession = restoredTab == null
-              ? null
-              : sessionManager.ensureSessionForTab(restoredTab);
-          if (restoredTab != null) {
-            pdfSession?.primeThumbnailBand(
-              anchorPageNumber: restoredTab.readerState.pdfPageNumber,
-            );
-          }
           shouldActivateFirst = false;
         }
         if (result.openedDocuments.isNotEmpty) {
@@ -1118,10 +1104,12 @@ class _ShellTopBarState extends ConsumerState<_ShellTopBar> {
 
   @override
   Widget build(BuildContext context) {
-    final state = ref.watch(activeReaderStateProvider);
+    final document = ref.watch(
+      activeReaderStateProvider.select((state) => state.document),
+    );
     final theme = FluentTheme.of(context);
-    final title = state.document?.effectiveTitle ?? 'Seforim View PDF Reader';
-    final subtitle = state.document?.filePath ?? 'Fast local document reader';
+    final title = document?.effectiveTitle ?? 'PDFReadr';
+    final subtitle = document?.filePath ?? 'Fast local document reader';
     final accentColor = theme.accentColor.defaultBrushFor(theme.brightness);
     final useNeutralTopBarAccent = AppUiColors.usesWhiteLightTheme(theme);
     final topBarBubbleFill = useNeutralTopBarAccent
@@ -1130,8 +1118,8 @@ class _ShellTopBarState extends ConsumerState<_ShellTopBar> {
     final topBarBubbleBorder = useNeutralTopBarAccent
         ? const Color(0x26070A0D)
         : accentColor.withAlpha(88);
-    final titleBubbleLabel = state.document == null ? 'Ready to read' : title;
-    final locationBubbleLabel = state.document == null
+    final titleBubbleLabel = document == null ? 'Ready to read' : title;
+    final locationBubbleLabel = document == null
         ? 'Open a PDF or TXT file to begin'
         : subtitle;
     return Container(
@@ -1213,7 +1201,7 @@ class _ShellTopBarState extends ConsumerState<_ShellTopBar> {
                                 ),
                               ),
                               Text(
-                                state.document == null
+                                document == null
                                     ? 'Modern PDF workspace'
                                     : 'Current document',
                                 style: theme.typography.caption,
@@ -1319,13 +1307,13 @@ class _ShellTopBarState extends ConsumerState<_ShellTopBar> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'ReadPDF',
+                          'PDFReadr',
                           style: theme.typography.bodyStrong?.copyWith(
                             fontWeight: FontWeight.w700,
                           ),
                         ),
                         Text(
-                          state.document == null ? 'Ready to read' : 'Document',
+                          document == null ? 'Ready to read' : 'Document',
                           style: theme.typography.caption?.copyWith(
                             color: theme.inactiveColor.withAlpha(220),
                             fontSize: 11.5,
@@ -1511,7 +1499,7 @@ class _ShellBannerContent extends StatelessWidget {
   }
 }
 
-class _DocumentTabStrip extends ConsumerWidget {
+class _DocumentTabStrip extends ConsumerStatefulWidget {
   const _DocumentTabStrip({
     required this.sessions,
     required this.activeSessionId,
@@ -1521,7 +1509,20 @@ class _DocumentTabStrip extends ConsumerWidget {
   final String? activeSessionId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_DocumentTabStrip> createState() => _DocumentTabStripState();
+}
+
+class _DocumentTabStripState extends ConsumerState<_DocumentTabStrip> {
+  final ScrollController _tabsScrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _tabsScrollController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final theme = FluentTheme.of(context);
     final commands = ref.read(readerCommandsProvider);
     final canPreviousTab = commands
@@ -1529,7 +1530,7 @@ class _DocumentTabStrip extends ConsumerWidget {
         .enabled;
     final canNextTab = commands.statusFor(ReaderCommandId.nextTab).enabled;
     return Container(
-      height: 44,
+      height: 50,
       decoration: BoxDecoration(
         color: AppUiColors.shellSurfaceAlt(theme),
         border: Border(
@@ -1539,48 +1540,67 @@ class _DocumentTabStrip extends ConsumerWidget {
       child: Row(
         children: [
           Expanded(
-            child: sessions.isEmpty
+            child: widget.sessions.isEmpty
                 ? const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 16),
+                    padding: EdgeInsets.symmetric(horizontal: 25),
                     child: Align(
                       alignment: Alignment.centerLeft,
                       child: Text('No open documents'),
                     ),
                   )
-                : ReorderableListView.builder(
-                    scrollDirection: Axis.horizontal,
-                    padding: AppUiSpacing.compactPillPadding,
-                    buildDefaultDragHandles: false,
-                    onReorder: (oldIndex, newIndex) =>
-                        unawaited(commands.reorderTab(oldIndex, newIndex)),
-                    itemCount: sessions.length,
-                    proxyDecorator: (child, index, animation) {
-                      return FadeTransition(
-                        opacity: animation.drive(
-                          Tween<double>(begin: 0.75, end: 1),
-                        ),
-                        child: child,
-                      );
-                    },
-                    itemBuilder: (context, index) {
-                      final session = sessions[index];
-                      return Padding(
-                        key: ValueKey(session.id),
-                        padding: EdgeInsets.only(
-                          right: index == sessions.length - 1 ? 0 : 6,
-                        ),
-                        child: ReorderableDragStartListener(
-                          index: index,
-                          child: _DocumentTabChip(
-                            session: session,
-                            isActive: session.id == activeSessionId,
-                          ),
-                        ),
-                      );
-                    },
+                : ScrollbarTheme(
+                    data: ScrollbarThemeData(
+                      thickness: 3.0,
+                      hoveringThickness: 5.0,
+                      backgroundColor: AppUiColors.scrollRailFill(theme),
+                      // scrollbarColor: AppUiColors.scrollThumbFill(theme),
+                      // scrollbarPressingColor: AppUiColors.scrollThumbFill(theme),
+                      // ),
+                      radius: const Radius.circular(100),
+                      hoveringRadius: const Radius.circular(100),
+                      mainAxisMargin: 2.0,
+                      crossAxisMargin: 0.0,
+                    ),
+                    child: Scrollbar(
+                      controller: _tabsScrollController,
+                      scrollbarOrientation: ScrollbarOrientation.bottom,
+                      child: ReorderableListView.builder(
+                        scrollController: _tabsScrollController,
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.fromLTRB(8, 6, 8, 9),
+                        buildDefaultDragHandles: false,
+                        onReorder: (oldIndex, newIndex) =>
+                            unawaited(commands.reorderTab(oldIndex, newIndex)),
+                        itemCount: widget.sessions.length,
+                        proxyDecorator: (child, index, animation) {
+                          return FadeTransition(
+                            opacity: animation.drive(
+                              Tween<double>(begin: 0.75, end: 1),
+                            ),
+                            child: child,
+                          );
+                        },
+                        itemBuilder: (context, index) {
+                          final session = widget.sessions[index];
+                          return Padding(
+                            key: ValueKey(session.id),
+                            padding: EdgeInsets.only(
+                              right: index == widget.sessions.length - 1 ? 0 : 6,
+                            ),
+                            child: ReorderableDragStartListener(
+                              index: index,
+                              child: _DocumentTabChip(
+                                session: session,
+                                isActive: session.id == widget.activeSessionId,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
                   ),
           ),
-          if (sessions.isNotEmpty)
+          if (widget.sessions.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: Row(
@@ -1835,14 +1855,16 @@ class _BookmarksPane extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(activeReaderStateProvider);
+    final bookmarks = ref.watch(
+      activeReaderStateProvider.select((state) => state.bookmarks),
+    );
     final theme = FluentTheme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const _ReaderPaneHeader(),
         Expanded(
-          child: state.bookmarks.isEmpty
+          child: bookmarks.isEmpty
               ? const _UnavailablePane(
                   title: 'No bookmarks yet',
                   message:
@@ -1850,9 +1872,9 @@ class _BookmarksPane extends ConsumerWidget {
                 )
               : ListView.builder(
                   padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                  itemCount: state.bookmarks.length,
+                  itemCount: bookmarks.length,
                   itemBuilder: (context, index) {
-                    final bookmark = state.bookmarks[index];
+                    final bookmark = bookmarks[index];
                     final page = bookmark.pageNumber;
                     final pageLabel = page == null ? null : 'Page $page';
                     final showSnippet =
@@ -2129,8 +2151,9 @@ class _PdfThumbnailsPane extends ConsumerStatefulWidget {
 }
 
 class _PdfThumbnailsPaneState extends ConsumerState<_PdfThumbnailsPane> {
-  static const double _itemExtent = 206;
+  static const double _itemExtent = 168;
   static const double _thumbnailWidthBucketStep = 24;
+  static const double _thumbnailLogicalWidth = 136;
 
   final ScrollController _scrollController = ScrollController();
   final Map<PdfViewerSession, double> _scrollOffsetBySession =
@@ -2161,7 +2184,12 @@ class _PdfThumbnailsPaneState extends ConsumerState<_PdfThumbnailsPane> {
   @override
   Widget build(BuildContext context) {
     final session = ref.watch(activePdfSessionProvider);
-    final readerState = ref.watch(activeReaderStateProvider);
+    final readerPageNumber = ref.watch(
+      activeReaderStateProvider.select((state) => state.pdfPageNumber),
+    );
+    final readerPageCount = ref.watch(
+      activeReaderStateProvider.select((state) => state.pdfPageCount),
+    );
     if (session == null) {
       return const _UnavailablePane(
         title: 'Pages',
@@ -2184,57 +2212,49 @@ class _PdfThumbnailsPaneState extends ConsumerState<_PdfThumbnailsPane> {
     }
 
     return ValueListenableBuilder(
-      valueListenable: session.sessionState,
-      builder: (context, pdfState, _) {
-        return ValueListenableBuilder(
-          valueListenable: session.viewport,
-          builder: (context, viewport, _) {
-            final pageCount = pdfState.pageCount;
-            final currentPage =
-                viewport.pageNumber ??
-                readerState.pdfPageNumber ??
-                pdfState.currentPage;
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (!mounted) {
-                return;
-              }
-              _syncVisibleBand();
-              _ensureCurrentPageVisible(currentPage, pageCount);
-            });
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const _ReaderPaneHeader(),
-                Expanded(
-                  child: pageCount <= 0
-                      ? const Center(child: ProgressRing())
-                      : Scrollbar(
-                          controller: _scrollController,
-                          child: ListView.builder(
-                            controller: _scrollController,
-                            physics: const ClampingScrollPhysics(),
-                            cacheExtent: _itemExtent * 6,
-                            itemExtent: _itemExtent,
-                            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                            itemCount: pageCount,
-                            itemBuilder: (context, index) {
-                              final page = index + 1;
-                              return _PdfThumbnailTile(
-                                key: ValueKey(page),
-                                session: session,
-                                pageNumber: page,
-                                isActive: page == currentPage,
-                                onPressed: () => ref
-                                    .read(readerCommandsProvider)
-                                    .jumpToPdfPage(page),
-                              );
-                            },
-                          ),
-                        ),
-                ),
-              ],
-            );
-          },
+      valueListenable: session.viewport,
+      builder: (context, viewport, _) {
+        final pageCount = viewport.pageCount ?? readerPageCount ?? 0;
+        final currentPage = viewport.pageNumber ?? readerPageNumber;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) {
+            return;
+          }
+          _syncVisibleBand();
+          _ensureCurrentPageVisible(currentPage, pageCount);
+        });
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const _ReaderPaneHeader(),
+            Expanded(
+              child: pageCount <= 0
+                  ? const Center(child: ProgressRing())
+                  : Scrollbar(
+                      controller: _scrollController,
+                      child: ListView.builder(
+                        controller: _scrollController,
+                        physics: const ClampingScrollPhysics(),
+                        cacheExtent: _itemExtent * 2,
+                        itemExtent: _itemExtent,
+                        padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                        itemCount: pageCount,
+                        itemBuilder: (context, index) {
+                          final page = index + 1;
+                          return _PdfThumbnailTile(
+                            key: ValueKey(page),
+                            session: session,
+                            pageNumber: page,
+                            isActive: page == currentPage,
+                            onPressed: () => ref
+                                .read(readerCommandsProvider)
+                                .jumpToPdfPage(page),
+                          );
+                        },
+                      ),
+                    ),
+            ),
+          ],
         );
       },
     );
@@ -2281,7 +2301,9 @@ class _PdfThumbnailsPaneState extends ConsumerState<_PdfThumbnailsPane> {
     final firstVisible = (_scrollController.offset / _itemExtent).floor() + 1;
     final visibleCount = (position.viewportDimension / _itemExtent).ceil() + 1;
     final lastVisible = firstVisible + visibleCount;
-    final thumbnailWidthBucket = _thumbnailWidthBucketFor(170);
+    final thumbnailWidthBucket = _thumbnailWidthBucketFor(
+      _thumbnailLogicalWidth,
+    );
     final hasMissingVisibleThumbnail = _visibleBandHasMissingThumbnails(
       session,
       firstVisible,
@@ -2302,7 +2324,7 @@ class _PdfThumbnailsPaneState extends ConsumerState<_PdfThumbnailsPane> {
       firstVisiblePage: firstVisible,
       lastVisiblePage: lastVisible,
       scrollDirection: scrollDirection,
-      thumbnailLogicalWidth: 170,
+      thumbnailLogicalWidth: _thumbnailLogicalWidth,
     );
   }
 
@@ -2389,11 +2411,11 @@ class _PdfThumbnailTileState extends State<_PdfThumbnailTile> {
         ? const Color(0xFF181E27)
         : const Color(0xFF2A313E);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 8),
       child: Align(
         alignment: Alignment.topCenter,
         child: FractionallySizedBox(
-          widthFactor: 0.94,
+          widthFactor: 0.76,
           child: MouseRegion(
             onEnter: (_) => setState(() => _hovered = true),
             onExit: (_) => setState(() => _hovered = false),
@@ -2401,7 +2423,7 @@ class _PdfThumbnailTileState extends State<_PdfThumbnailTile> {
               behavior: HitTestBehavior.opaque,
               onTap: widget.onPressed,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
                 decoration: BoxDecoration(
                   color: widget.isActive ? activeTileFill : Colors.transparent,
                   borderRadius: BorderRadius.circular(12),
@@ -2548,8 +2570,9 @@ class _AnnotationsPane extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(activeReaderStateProvider);
-    final annotations = state.pdfAnnotations;
+    final annotations = ref.watch(
+      activeReaderStateProvider.select((state) => state.pdfAnnotations),
+    );
     final visualSignatures = annotations
         .where((item) => item.isSignature)
         .length;

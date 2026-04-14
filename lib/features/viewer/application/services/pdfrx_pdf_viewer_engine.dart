@@ -190,6 +190,7 @@ class _PdfrxPdfViewerSession implements PdfViewerSession {
   List<PdfRenderRequest> _visibleRenderRequests = const <PdfRenderRequest>[];
   int _thumbnailVisibleStart = -1;
   int _thumbnailVisibleEnd = -1;
+  int _thumbnailScrollDirection = 1;
   double _thumbnailLogicalWidth = _defaultThumbnailLogicalWidth;
   int _thumbnailSizeBucket = _defaultThumbnailSizeBucket;
   final ValueNotifier<PdfViewportState> _viewport;
@@ -237,6 +238,7 @@ class _PdfrxPdfViewerSession implements PdfViewerSession {
   int? _lastScheduledPage;
   int? _lastScheduledZoomBucket;
   List<int> _lastScheduledVisiblePages = const <int>[];
+  int _viewerPublishCount = 0;
 
   @override
   ValueListenable<PdfViewportState> get viewport => _viewport;
@@ -419,6 +421,18 @@ class _PdfrxPdfViewerSession implements PdfViewerSession {
                       maxScale: 6.0,
                       panEnabled: true,
                       scaleEnabled: true,
+                      progressivePageLoadEnabled: false,
+                      maxImageBytesCachedOnMemory: 48 * 1024 * 1024,
+                      horizontalCacheExtent: 0.2,
+                      verticalCacheExtent: 0.35,
+                      onePassRenderingScaleThreshold: 160 / 72,
+                      onePassRenderingSizeThreshold: 1400,
+                      behaviorControlParams: const PdfViewerBehaviorControlParams(
+                        trailingPageLoadingDelay: Duration(milliseconds: 500),
+                        enableLowResolutionPagePreview: true,
+                        pageImageCachingDelay: Duration(milliseconds: 70),
+                        partialImageLoadingDelay: Duration(milliseconds: 90),
+                      ),
                       scrollByMouseWheel: _mouseWheelScrollFactor,
                       viewerOverlayBuilder: (context, size, handleLinkTap) => [
                         _PdfViewerScrollRail(
@@ -650,6 +664,7 @@ class _PdfrxPdfViewerSession implements PdfViewerSession {
     _thumbnailPaneVisible = true;
     _thumbnailVisibleStart = start;
     _thumbnailVisibleEnd = end;
+    _thumbnailScrollDirection = scrollDirection >= 0 ? 1 : -1;
     _thumbnailLogicalWidth =
         thumbnailLogicalWidth.isFinite && thumbnailLogicalWidth > 0
         ? thumbnailLogicalWidth
@@ -679,6 +694,7 @@ class _PdfrxPdfViewerSession implements PdfViewerSession {
     _thumbnailPaneVisible = true;
     _thumbnailVisibleStart = normalizedStart;
     _thumbnailVisibleEnd = end;
+    _thumbnailScrollDirection = 1;
     _thumbnailLogicalWidth =
         thumbnailLogicalWidth.isFinite && thumbnailLogicalWidth > 0
         ? thumbnailLogicalWidth
@@ -692,6 +708,7 @@ class _PdfrxPdfViewerSession implements PdfViewerSession {
     _thumbnailPaneVisible = false;
     _thumbnailVisibleStart = -1;
     _thumbnailVisibleEnd = -1;
+    _thumbnailScrollDirection = 1;
     _thumbnailTrackedPages.clear();
     _thumbnailScheduler.clear();
     for (final handle in _thumbnailHandles.values) {
@@ -1632,6 +1649,7 @@ class _PdfrxPdfViewerSession implements PdfViewerSession {
   void _publishFromController({bool? documentReady, int? pageNumberOverride}) {
     final controller = _controller;
     final document = _document;
+    _viewerPublishCount += 1;
     final pageCount = document?.pages.length ?? _sessionState.value.pageCount;
     final visiblePages = controller.isReady
         ? _visiblePagesForController(controller)
@@ -1705,7 +1723,7 @@ class _PdfrxPdfViewerSession implements PdfViewerSession {
       },
       clearError: true,
     );
-    _viewport.value = _viewport.value.copyWith(
+    final nextViewport = _viewport.value.copyWith(
       pageNumber: currentPage,
       pageCount: pageCount,
       zoomLevel: zoom,
@@ -1715,6 +1733,9 @@ class _PdfrxPdfViewerSession implements PdfViewerSession {
       hasHorizontalScrollbar: hasHorizontalScrollbar,
       clearError: true,
     );
+    if (nextViewport != _viewport.value) {
+      _viewport.value = nextViewport;
+    }
     _updateOpenDiagnostics(
       (current) => current.copyWith(
         controllerReady: controller.isReady,
@@ -1727,6 +1748,7 @@ class _PdfrxPdfViewerSession implements PdfViewerSession {
       visiblePages: visiblePages
           .map((item) => item.pageNumber)
           .toList(growable: false),
+      viewerPublishCount: _viewerPublishCount,
     );
     _maybeWarmMainPageBitmaps(
       visiblePages: visiblePages,
@@ -2001,6 +2023,24 @@ class _PdfrxPdfViewerSession implements PdfViewerSession {
     ];
     final trackedPages = <int>{currentPage};
     trackedPages.addAll(visiblePages);
+    final leadStart = _thumbnailScrollDirection >= 0
+        ? visibleEnd + 1
+        : visibleStart - 3;
+    final trailStart = _thumbnailScrollDirection >= 0
+        ? visibleStart - 1
+        : visibleEnd + 1;
+    for (var delta = 0; delta < 3; delta++) {
+      final leadPage = leadStart + delta;
+      if (leadPage >= 1 && leadPage <= pageCount) {
+        trackedPages.add(leadPage);
+      }
+    }
+    for (var delta = 0; delta < 1; delta++) {
+      final trailPage = trailStart + delta;
+      if (trailPage >= 1 && trailPage <= pageCount) {
+        trackedPages.add(trailPage);
+      }
+    }
 
     final requests = <PdfRenderRequest>[];
     var cacheHits = 0;
@@ -2057,6 +2097,20 @@ class _PdfrxPdfViewerSession implements PdfViewerSession {
       addRequest(pageNumber, distance <= 1 ? 2200 : 2000 - (distance * 40));
     }
 
+    for (final pageNumber in trackedPages) {
+      if (pageNumber == currentPage || visiblePages.contains(pageNumber)) {
+        continue;
+      }
+      final isAhead = _thumbnailScrollDirection >= 0
+          ? pageNumber > visibleEnd
+          : pageNumber < visibleStart;
+      final distance = (pageNumber - currentPage).abs();
+      addRequest(
+        pageNumber,
+        (isAhead ? 1800 : 1500) - (distance * 35),
+      );
+    }
+
     _thumbnailTrackedPages
       ..clear()
       ..addAll(trackedPages);
@@ -2090,6 +2144,9 @@ class _PdfrxPdfViewerSession implements PdfViewerSession {
     if (document == null) {
       _visiblePriorityPages.clear();
       _visibleRenderRequests = const <PdfRenderRequest>[];
+      _diagnostics.value = _diagnostics.value.copyWith(
+        activeRenderPlanPageCount: 0,
+      );
       _applyVisibleRenderRequests();
       return;
     }
@@ -2202,6 +2259,9 @@ class _PdfrxPdfViewerSession implements PdfViewerSession {
 
     _trimRetainedVisiblePages(priorityPages);
     _visibleRenderRequests = requests;
+    _diagnostics.value = _diagnostics.value.copyWith(
+      activeRenderPlanPageCount: priorityPages.length,
+    );
     _applyVisibleRenderRequests();
     _syncVisiblePageActivity(zoomBucket);
   }
@@ -2360,6 +2420,13 @@ class _PdfrxPdfViewerSession implements PdfViewerSession {
   }
 
   void _handleRenderCompleted(PdfBitmapCacheKey key) {
+    if (key.stage != PdfRenderStage.thumbnail &&
+        !_visiblePriorityPages.contains(key.pageNumber)) {
+      _diagnostics.value = _diagnostics.value.copyWith(
+        offscreenRenderCompletions:
+            _diagnostics.value.offscreenRenderCompletions + 1,
+      );
+    }
     if (key.stage == PdfRenderStage.thumbnail) {
       _syncThumbnailImage(key.pageNumber);
       _syncThumbnailActivity();

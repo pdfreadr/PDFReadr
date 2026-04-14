@@ -1,7 +1,7 @@
 name: pdfreadr
 description: "PDFReadr - a fast local document reader and library for Windows desktop."
 publish_to: 'none'
-version: 1.0.0
+version: 1.0.2
 
 environment:
   sdk: ^3.11.4

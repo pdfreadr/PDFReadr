@@ -7,6 +7,9 @@ class PdfRenderDiagnostics {
     this.completedJobs = 0,
     this.averageRenderTimeMs = 0,
     this.visiblePages = const [],
+    this.viewerPublishCount = 0,
+    this.activeRenderPlanPageCount = 0,
+    this.offscreenRenderCompletions = 0,
     this.thumbnailQueueLength = 0,
     this.thumbnailCacheHits = 0,
     this.thumbnailCacheMisses = 0,
@@ -23,6 +26,9 @@ class PdfRenderDiagnostics {
   final int completedJobs;
   final int averageRenderTimeMs;
   final List<int> visiblePages;
+  final int viewerPublishCount;
+  final int activeRenderPlanPageCount;
+  final int offscreenRenderCompletions;
   final int thumbnailQueueLength;
   final int thumbnailCacheHits;
   final int thumbnailCacheMisses;
@@ -39,6 +45,9 @@ class PdfRenderDiagnostics {
     int? completedJobs,
     int? averageRenderTimeMs,
     List<int>? visiblePages,
+    int? viewerPublishCount,
+    int? activeRenderPlanPageCount,
+    int? offscreenRenderCompletions,
     int? thumbnailQueueLength,
     int? thumbnailCacheHits,
     int? thumbnailCacheMisses,
@@ -56,6 +65,11 @@ class PdfRenderDiagnostics {
       completedJobs: completedJobs ?? this.completedJobs,
       averageRenderTimeMs: averageRenderTimeMs ?? this.averageRenderTimeMs,
       visiblePages: visiblePages ?? this.visiblePages,
+      viewerPublishCount: viewerPublishCount ?? this.viewerPublishCount,
+      activeRenderPlanPageCount:
+          activeRenderPlanPageCount ?? this.activeRenderPlanPageCount,
+      offscreenRenderCompletions:
+          offscreenRenderCompletions ?? this.offscreenRenderCompletions,
       thumbnailQueueLength: thumbnailQueueLength ?? this.thumbnailQueueLength,
       thumbnailCacheHits: thumbnailCacheHits ?? this.thumbnailCacheHits,
       thumbnailCacheMisses:

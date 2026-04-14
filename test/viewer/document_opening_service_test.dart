@@ -31,7 +31,7 @@ void main() {
   test(
     'creates a temporary document record for a PDF file outside the library',
     () async {
-      tempDir = await Directory.systemTemp.createTemp('seforim-view-open-');
+      tempDir = await Directory.systemTemp.createTemp('pdfreadr-open-');
       final pdf = File('${tempDir!.path}/notes.pdf')
         ..writeAsStringSync('%PDF-1.4');
 
@@ -61,7 +61,7 @@ void main() {
   );
 
   test('returns the existing record when the file is already known', () async {
-    tempDir = await Directory.systemTemp.createTemp('seforim-view-known-');
+    tempDir = await Directory.systemTemp.createTemp('pdfreadr-known-');
     final pdf = File('${tempDir!.path}/known.pdf')
       ..writeAsStringSync('%PDF-1.4');
 
@@ -87,7 +87,7 @@ void main() {
 
   test('rejects unsupported file types cleanly', () async {
     tempDir = await Directory.systemTemp.createTemp(
-      'seforim-view-unsupported-',
+      'pdfreadr-unsupported-',
     );
     final docx = File('${tempDir!.path}/bad.docx')..writeAsStringSync('nope');
 

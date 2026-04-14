@@ -18,6 +18,7 @@ import '../../application/models/reader_state.dart';
 import '../../application/models/pdf_interaction_mode.dart';
 import '../../application/models/pdf_open_diagnostics.dart';
 import '../../application/models/pdf_text_search_state.dart';
+import '../../application/models/pdf_view_fit_mode.dart';
 import '../../application/models/pdf_viewport_state.dart';
 import '../../application/models/reader_workspace_state.dart';
 import '../../application/services/pdf_viewer_engine.dart';
@@ -45,6 +46,12 @@ class _PdfReaderPaneState extends ConsumerState<PdfReaderPane> {
   bool _controlsAtBottom = false;
   _PendingSignaturePlacement? _pendingSignaturePlacement;
   _PendingCanvasTool? _pendingCanvasTool;
+  int? _lastPublishedPageNumber;
+  int? _lastPublishedPageCount;
+  double? _lastPublishedZoomLevel;
+  PdfViewFitMode? _lastPublishedFitMode;
+  bool? _lastPublishedCanCopySelection;
+  bool? _lastPublishedHasSelectedText;
 
   @override
   void initState() {
@@ -186,6 +193,9 @@ class _PdfReaderPaneState extends ConsumerState<PdfReaderPane> {
     if (session == null) {
       return const SizedBox.shrink();
     }
+    final viewer = Positioned.fill(
+      child: session.buildViewer(key: ValueKey(_activeTabId)),
+    );
 
     return ValueListenableBuilder<PdfOpenDiagnostics>(
       valueListenable: session.openDiagnostics,
@@ -212,9 +222,7 @@ class _PdfReaderPaneState extends ConsumerState<PdfReaderPane> {
             return Stack(
               fit: StackFit.expand,
               children: [
-                Positioned.fill(
-                  child: session.buildViewer(key: ValueKey(_activeTabId)),
-                ),
+                viewer,
                 if (_pendingSignaturePlacement != null)
                   Positioned.fill(
                     child: GestureDetector(
@@ -364,6 +372,12 @@ class _PdfReaderPaneState extends ConsumerState<PdfReaderPane> {
     _activePdfSession = null;
     _activeTabId = null;
     _activeInteractionMode = null;
+    _lastPublishedPageNumber = null;
+    _lastPublishedPageCount = null;
+    _lastPublishedZoomLevel = null;
+    _lastPublishedFitMode = null;
+    _lastPublishedCanCopySelection = null;
+    _lastPublishedHasSelectedText = null;
     if (notifyProvider) {
       _scheduleSetActivePdfSession(null);
     }
@@ -401,6 +415,31 @@ class _PdfReaderPaneState extends ConsumerState<PdfReaderPane> {
     if (viewport == null) {
       return;
     }
+    final pageChanged = _lastPublishedPageNumber != viewport.pageNumber;
+    final pageCountChanged = _lastPublishedPageCount != viewport.pageCount;
+    final fitChanged = _lastPublishedFitMode != viewport.fitMode;
+    final copyChanged =
+        _lastPublishedCanCopySelection != viewport.canCopySelection;
+    final selectionChanged =
+        _lastPublishedHasSelectedText != viewport.hasSelectedText;
+    final zoomChanged =
+        _lastPublishedZoomLevel == null ||
+        viewport.zoomLevel == null ||
+        (_lastPublishedZoomLevel! - viewport.zoomLevel!).abs() >= 0.02;
+    if (!pageChanged &&
+        !pageCountChanged &&
+        !fitChanged &&
+        !copyChanged &&
+        !selectionChanged &&
+        !zoomChanged) {
+      return;
+    }
+    _lastPublishedPageNumber = viewport.pageNumber;
+    _lastPublishedPageCount = viewport.pageCount;
+    _lastPublishedZoomLevel = viewport.zoomLevel;
+    _lastPublishedFitMode = viewport.fitMode;
+    _lastPublishedCanCopySelection = viewport.canCopySelection;
+    _lastPublishedHasSelectedText = viewport.hasSelectedText;
     ref
         .read(readerControllerProvider.notifier)
         .updatePdfViewport(

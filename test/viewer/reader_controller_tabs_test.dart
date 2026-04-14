@@ -139,7 +139,7 @@ void main() {
   });
 
   test(
-    'restored background tabs hydrate without waiting for activation',
+    'restored background tabs stay lightweight until activation',
     () async {
       tempDir = await Directory.systemTemp.createTemp('reader-restore-');
       final file = File('${tempDir!.path}/restored.pdf')
@@ -152,9 +152,17 @@ void main() {
       expect(controller.state.sessions, hasLength(1));
       expect(
         controller.state.sessions.single.readerState.hasHydratedContent,
-        isTrue,
+        isFalse,
       );
       expect(controller.state.sessions.single.readerState.isLoading, isFalse);
+
+      controller.activateTab(controller.state.sessions.single.id);
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+
+      expect(
+        controller.state.sessions.single.readerState.hasHydratedContent,
+        isTrue,
+      );
     },
   );
 
